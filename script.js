@@ -23,7 +23,7 @@ tailwind.config = {
 document.addEventListener("DOMContentLoaded", () => {
   // Cole aqui a URL do Web App publicado no Google Apps Script.
   // Use a URL do Web App publicado, não o link de compartilhamento da planilha.
-  const APPS_SCRIPT_URL = "";
+  const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6S60Hjmy8nn_LXRxc1ARXAK8SqDVe9JgPfN2mTPpsi76RXrs2vTvUOk7uGCPh5PeAww/exec";
 
   const form = document.getElementById("rsvp-form");
   const mainNameInput = document.getElementById("main-name");
