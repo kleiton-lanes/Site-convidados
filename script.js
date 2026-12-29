@@ -45,10 +45,335 @@ document.addEventListener("DOMContentLoaded", () => {
   const confirmationGreeting = document.getElementById("confirmation-greeting");
   const confirmationSummary = document.getElementById("confirmation-summary");
   const newRsvpButton = document.getElementById("new-rsvp-btn");
+  const celebrationCanvas = document.getElementById("celebration-canvas");
 
   let companionIndex = 0;
   let confirmationTimeout = null;
   let responseType = "present";
+  let celebrationContext = null;
+  let celebrationParticles = [];
+  let celebrationAnimationFrame = null;
+  let audioContext = null;
+  let audioResumePromise = null;
+
+  function resizeCelebrationCanvas() {
+    if (!celebrationContext) {
+      return;
+    }
+
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    celebrationCanvas.width = Math.round(window.innerWidth * pixelRatio);
+    celebrationCanvas.height = Math.round(window.innerHeight * pixelRatio);
+    celebrationContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  }
+
+  function stopCelebration() {
+    if (celebrationAnimationFrame !== null) {
+      window.cancelAnimationFrame(celebrationAnimationFrame);
+      celebrationAnimationFrame = null;
+    }
+    window.removeEventListener("resize", resizeCelebrationCanvas);
+    celebrationParticles = [];
+    if (celebrationContext) {
+      celebrationContext.clearRect(
+        0,
+        0,
+        window.innerWidth,
+        window.innerHeight,
+      );
+    }
+    celebrationCanvas.style.display = "none";
+  }
+
+  function addFireworkBurst(x, y, color) {
+    const particleCount = 42;
+    const burstParticles = [];
+    for (let index = 0; index < particleCount; index += 1) {
+      const angle = (Math.PI * 2 * index) / particleCount;
+      const speed = 1.5 + Math.random() * 3.5;
+      const lifetime = 38 + Math.random() * 22;
+      burstParticles.push({
+        kind: "spark",
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 0.045,
+        color,
+        size: 1.5 + Math.random() * 2,
+        life: lifetime,
+        maxLife: lifetime,
+      });
+    }
+    return burstParticles;
+  }
+
+  function startCelebration() {
+    stopCelebration();
+    if (
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    celebrationContext = celebrationCanvas.getContext("2d");
+    if (!celebrationContext) {
+      console.warn("Não foi possível iniciar a animação de comemoração.");
+      return;
+    }
+
+    const colors = ["#7dd3fc", "#60a5fa", "#facc15", "#f9a8d4", "#ffffff"];
+    celebrationCanvas.style.display = "block";
+    resizeCelebrationCanvas();
+    window.addEventListener("resize", resizeCelebrationCanvas);
+    celebrationParticles = [];
+
+    for (let index = 0; index < 120; index += 1) {
+      const lifetime = 125 + Math.random() * 55;
+      celebrationParticles.push({
+        kind: "confetti",
+        x: Math.random() * window.innerWidth,
+        y: -Math.random() * window.innerHeight * 0.7,
+        vx: (Math.random() - 0.5) * 3.5,
+        vy: 1.5 + Math.random() * 4,
+        gravity: 0.035,
+        rotation: Math.random() * Math.PI,
+        spin: (Math.random() - 0.5) * 0.12,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: 4 + Math.random() * 5,
+        life: lifetime,
+        maxLife: lifetime,
+      });
+    }
+
+    const startedAt = performance.now();
+    const fireworkOffsets = [150, 950, 1750];
+    let nextFirework = 0;
+    const launchFirework = () => {
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      const targetY = window.innerHeight * (0.2 + Math.random() * 0.35);
+      const lifetime = 100;
+      celebrationParticles.push({
+        kind: "rocket",
+        x: window.innerWidth * (0.15 + Math.random() * 0.7),
+        y: window.innerHeight + 8,
+        targetY,
+        vx: (Math.random() - 0.5) * 0.7,
+        vy: -7 - Math.random() * 2,
+        gravity: 0.055,
+        color,
+        size: 3,
+        life: lifetime,
+        maxLife: lifetime,
+      });
+    };
+
+    const animate = (now) => {
+      const elapsed = now - startedAt;
+      while (
+        nextFirework < fireworkOffsets.length &&
+        elapsed >= fireworkOffsets[nextFirework]
+      ) {
+        launchFirework();
+        nextFirework += 1;
+      }
+
+      celebrationContext.clearRect(
+        0,
+        0,
+        window.innerWidth,
+        window.innerHeight,
+      );
+      const remainingParticles = [];
+      celebrationParticles.forEach((particle) => {
+        particle.x += particle.vx;
+        particle.y += particle.vy;
+        particle.vy += particle.gravity;
+        particle.life -= 1;
+
+        if (particle.kind === "rocket" && particle.y <= particle.targetY) {
+          remainingParticles.push(
+            ...addFireworkBurst(particle.x, particle.y, particle.color),
+          );
+          return;
+        }
+        if (particle.life <= 0 || particle.y > window.innerHeight + 24) {
+          return;
+        }
+
+        const opacity = Math.max(0, particle.life / particle.maxLife);
+        celebrationContext.globalAlpha = opacity;
+        celebrationContext.fillStyle = particle.color;
+        if (particle.kind === "confetti") {
+          particle.rotation += particle.spin;
+          celebrationContext.save();
+          celebrationContext.translate(particle.x, particle.y);
+          celebrationContext.rotate(particle.rotation);
+          celebrationContext.fillRect(
+            -particle.size / 2,
+            -particle.size / 3,
+            particle.size,
+            particle.size * 0.65,
+          );
+          celebrationContext.restore();
+        } else {
+          celebrationContext.beginPath();
+          celebrationContext.arc(
+            particle.x,
+            particle.y,
+            particle.size,
+            0,
+            Math.PI * 2,
+          );
+          celebrationContext.fill();
+        }
+        remainingParticles.push(particle);
+      });
+      celebrationContext.globalAlpha = 1;
+      celebrationParticles = remainingParticles;
+
+      if (elapsed < 4800 || celebrationParticles.length > 0) {
+        celebrationAnimationFrame = window.requestAnimationFrame(animate);
+      } else {
+        stopCelebration();
+      }
+    };
+
+    celebrationAnimationFrame = window.requestAnimationFrame(animate);
+  }
+
+  function prepareCelebrationAudio() {
+    const AudioContextConstructor =
+      window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      console.warn("Este navegador não oferece suporte ao áudio de comemoração.");
+      return;
+    }
+
+    try {
+      if (!audioContext) {
+        audioContext = new AudioContextConstructor();
+      }
+      if (audioContext.state !== "running") {
+        audioResumePromise = audioContext.resume().catch((error) => {
+          console.warn("Não foi possível ativar o áudio de comemoração:", error);
+        });
+      }
+    } catch (error) {
+      console.warn("Não foi possível preparar o áudio de comemoração:", error);
+    }
+  }
+
+  function playCelebrationTone(frequency, startAt, duration, volume, type) {
+    const oscillator = audioContext.createOscillator();
+    const envelope = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    envelope.gain.setValueAtTime(0.0001, startAt);
+    envelope.gain.exponentialRampToValueAtTime(volume, startAt + 0.025);
+    envelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startAt + duration,
+    );
+    oscillator.connect(envelope);
+    envelope.connect(audioContext.destination);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration + 0.03);
+  }
+
+  function playFireworkSound(startAt) {
+    const launchTone = audioContext.createOscillator();
+    const launchEnvelope = audioContext.createGain();
+    launchTone.type = "sine";
+    launchTone.frequency.setValueAtTime(320, startAt);
+    launchTone.frequency.exponentialRampToValueAtTime(720, startAt + 0.32);
+    launchEnvelope.gain.setValueAtTime(0.0001, startAt);
+    launchEnvelope.gain.exponentialRampToValueAtTime(0.035, startAt + 0.04);
+    launchEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startAt + 0.34,
+    );
+    launchTone.connect(launchEnvelope);
+    launchEnvelope.connect(audioContext.destination);
+    launchTone.start(startAt);
+    launchTone.stop(startAt + 0.37);
+
+    const explosionAt = startAt + 0.34;
+    const noiseDuration = 0.55;
+    const noiseBuffer = audioContext.createBuffer(
+      1,
+      Math.ceil(audioContext.sampleRate * noiseDuration),
+      audioContext.sampleRate,
+    );
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let index = 0; index < noiseData.length; index += 1) {
+      noiseData[index] = (Math.random() * 2 - 1) * (1 - index / noiseData.length);
+    }
+
+    const noiseSource = audioContext.createBufferSource();
+    const filter = audioContext.createBiquadFilter();
+    const explosionEnvelope = audioContext.createGain();
+    noiseSource.buffer = noiseBuffer;
+    filter.type = "highpass";
+    filter.frequency.setValueAtTime(900, explosionAt);
+    explosionEnvelope.gain.setValueAtTime(0.0001, explosionAt);
+    explosionEnvelope.gain.exponentialRampToValueAtTime(
+      0.09,
+      explosionAt + 0.015,
+    );
+    explosionEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      explosionAt + noiseDuration,
+    );
+    noiseSource.connect(filter);
+    filter.connect(explosionEnvelope);
+    explosionEnvelope.connect(audioContext.destination);
+    noiseSource.start(explosionAt);
+    noiseSource.stop(explosionAt + noiseDuration);
+    playCelebrationTone(105, explosionAt, 0.32, 0.055, "triangle");
+  }
+
+  function playCelebrationSounds() {
+    if (!audioContext) {
+      return;
+    }
+
+    const play = () => {
+      try {
+        if (audioContext.state !== "running") {
+          console.warn(
+            "O áudio de comemoração não foi iniciado pelo navegador.",
+          );
+          return;
+        }
+
+        const startAt = audioContext.currentTime + 0.05;
+        [587, 740, 880, 1175].forEach((frequency, index) => {
+          playCelebrationTone(
+            frequency,
+            startAt + index * 0.12,
+            0.42,
+            0.045,
+            "sine",
+          );
+        });
+        [0.15, 0.95, 1.75].forEach((offset) => {
+          playFireworkSound(startAt + offset);
+        });
+      } catch (error) {
+        console.warn("Não foi possível reproduzir os sons de comemoração:", error);
+      }
+    };
+
+    if (audioContext.state === "running") {
+      play();
+    } else if (audioResumePromise) {
+      audioResumePromise.then(play);
+    } else {
+      console.warn("O áudio de comemoração ainda não foi ativado.");
+    }
+  }
 
   function clearConfirmationTimeout() {
     if (confirmationTimeout !== null) {
@@ -104,6 +429,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function closeRsvpModal() {
+    stopCelebration();
     rsvpModal.classList.add("hidden");
     rsvpModal.classList.remove("flex");
     rsvpModal.setAttribute("aria-hidden", "true");
@@ -113,6 +439,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function resetRsvpForm() {
     clearConfirmationTimeout();
+    stopCelebration();
     form.reset();
     companionsContainer.innerHTML = "";
     companionIndex = 0;
@@ -410,6 +737,9 @@ document.addEventListener("DOMContentLoaded", () => {
     submitButton.textContent = "Enviando...";
 
     try {
+      if (responseType === "present") {
+        prepareCelebrationAudio();
+      }
       const response = await submitRsvp(payload);
       if (response.status === "duplicate") {
         const duplicateNames = Array.isArray(response.duplicates)
@@ -443,6 +773,12 @@ document.addEventListener("DOMContentLoaded", () => {
             ? "Obrigado por avisar. Sentiremos sua falta na festa!"
             : "Obrigado por avisar. Sentiremos a falta de vocês na festa!";
       } else {
+        try {
+          startCelebration();
+          playCelebrationSounds();
+        } catch (error) {
+          console.warn("Não foi possível iniciar a comemoração:", error);
+        }
         confirmationHeading.textContent =
           "Oba! Sua presença está confirmada! 🎉";
         confirmationGreeting.textContent =
