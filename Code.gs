@@ -1,4 +1,3 @@
-const SPREADSHEET_ID = "1pMhvF1wJyCM6I9546uP3fO28urTz9fKgKJADQxlaaQY";
 const RESPONSE_HEADERS = [
   "Data/Hora",
   "Convidado Principal",
@@ -9,7 +8,8 @@ const RESPONSE_HEADERS = [
 /**
  * Recebe o RSVP enviado pelo site e acrescenta os dados à primeira aba da planilha.
  * Para usar: cole este arquivo no projeto Apps Script vinculado à planilha e publique
- * o projeto como um Web App.
+ * o projeto como um Web App. Antes, configure a propriedade de script SPREADSHEET_ID
+ * em Configurações do projeto > Propriedades do script.
  */
 function doPost(e) {
   try {
@@ -27,7 +27,16 @@ function doPost(e) {
     const companions = Array.isArray(payload.acompanhantes)
       ? payload.acompanhantes.map((name) => String(name).trim()).filter(Boolean)
       : [];
-    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const spreadsheetId = PropertiesService.getScriptProperties().getProperty(
+      "SPREADSHEET_ID",
+    );
+    if (!spreadsheetId) {
+      throw new Error(
+        "Configure a propriedade de script SPREADSHEET_ID nas configurações do projeto.",
+      );
+    }
+
+    const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
     const sheet = spreadsheet.getSheets()[0];
 
     if (sheet.getLastRow() === 0) {
