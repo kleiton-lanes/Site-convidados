@@ -28,7 +28,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("rsvp-form");
   const rsvpModal = document.getElementById("rsvp-modal");
   const openRsvpButton = document.getElementById("open-rsvp-btn");
+  const openAbsenceButton = document.getElementById("open-absence-btn");
   const closeRsvpButton = document.getElementById("close-rsvp-btn");
+  const rsvpHeading = document.getElementById("rsvp-heading");
+  const rsvpInstructions = document.getElementById("rsvp-instructions");
   const mainNameInput = document.getElementById("main-name");
   const mainNameError = document.getElementById("main-name-error");
   const companionsContainer = document.getElementById("companions-container");
@@ -37,12 +40,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const feedback = document.getElementById("form-feedback");
   const submitButton = document.getElementById("submit-btn");
   const confirmationCard = document.getElementById("confirmation-card");
+  const confirmationHeading = document.getElementById("confirmation-heading");
   const confirmationGreeting = document.getElementById("confirmation-greeting");
   const confirmationSummary = document.getElementById("confirmation-summary");
   const newRsvpButton = document.getElementById("new-rsvp-btn");
 
   let companionIndex = 0;
   let confirmationTimeout = null;
+  let responseType = "present";
 
   function clearConfirmationTimeout() {
     if (confirmationTimeout !== null) {
@@ -62,7 +67,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 7000);
   }
 
-  function openRsvpModal() {
+  function openRsvpModal(type) {
+    if (
+      !confirmationCard.classList.contains("hidden") &&
+      responseType !== type
+    ) {
+      resetRsvpForm();
+    }
+
+    responseType = type;
+    const isAbsence = responseType === "absent";
+    rsvpHeading.textContent = isAbsence
+      ? "Avisar ausência"
+      : "Confirmar presença";
+    rsvpInstructions.textContent = isAbsence
+      ? "Informe seu nome e adicione as demais pessoas que também não poderão comparecer."
+      : "Informe seu nome completo e, se desejar, adicione os acompanhantes que irão com você.";
+    submitButton.textContent = isAbsence
+      ? "Registrar ausência"
+      : "Confirmar presença";
+    newRsvpButton.textContent = "Registrar outra resposta";
+
     rsvpModal.classList.remove("hidden");
     rsvpModal.classList.add("flex");
     rsvpModal.setAttribute("aria-hidden", "false");
@@ -188,7 +213,12 @@ document.addEventListener("DOMContentLoaded", () => {
         : " sem acompanhantes";
     const peopleLabel = totalPeople === 1 ? "pessoa" : "pessoas";
 
-    return `${mainName}${companionDescription} — total de ${totalPeople} ${peopleLabel} registrado(s).`;
+    const responseDescription =
+      responseType === "absent"
+        ? "ausência registrada"
+        : "presença confirmada";
+
+    return `${mainName}${companionDescription} — ${responseDescription} para ${totalPeople} ${peopleLabel}.`;
   }
 
   /**
@@ -284,7 +314,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   addCompanionButton.addEventListener("click", addCompanionField);
-  openRsvpButton.addEventListener("click", openRsvpModal);
+  openRsvpButton.addEventListener("click", () => openRsvpModal("present"));
+  openAbsenceButton.addEventListener("click", () => openRsvpModal("absent"));
   closeRsvpButton.addEventListener("click", closeRsvpModal);
   rsvpModal.addEventListener("click", (event) => {
     if (
@@ -365,6 +396,7 @@ document.addEventListener("DOMContentLoaded", () => {
       nomePrincipal: mainName,
       acompanhantes: companions,
       totalPessoas: totalPeople,
+      responseType,
     };
 
     // Evita envios duplicados e informa visualmente que a requisição está em andamento.
@@ -380,8 +412,8 @@ document.addEventListener("DOMContentLoaded", () => {
           : "";
         showFeedback(
           duplicateNames
-            ? `Já existe confirmação para: ${duplicateNames}. Confira os nomes e tente novamente.`
-            : "Uma ou mais pessoas já têm presença confirmada. Confira os nomes e tente novamente.",
+            ? `Estes nomes aparecem mais de uma vez nesta resposta: ${duplicateNames}. Remova as repetições e tente novamente.`
+            : "O mesmo nome aparece mais de uma vez nesta resposta. Confira os nomes e tente novamente.",
         );
         return;
       }
@@ -399,10 +431,20 @@ document.addEventListener("DOMContentLoaded", () => {
         companions,
         totalPeople,
       );
-      confirmationGreeting.textContent =
-        totalPeople === 1
-          ? "Nos vemos na festa! Vai ser incrível comemorar esse momento com você!"
-          : "Nos vemos na festa! Vai ser incrível comemorar esse momento com vocês!";
+      if (responseType === "absent") {
+        confirmationHeading.textContent = "Resposta registrada 💙";
+        confirmationGreeting.textContent =
+          totalPeople === 1
+            ? "Obrigado por avisar. Sentiremos sua falta na festa!"
+            : "Obrigado por avisar. Sentiremos a falta de vocês na festa!";
+      } else {
+        confirmationHeading.textContent =
+          "Oba! Sua presença está confirmada! 🎉";
+        confirmationGreeting.textContent =
+          totalPeople === 1
+            ? "Nos vemos na festa! Vai ser incrível comemorar esse momento com você!"
+            : "Nos vemos na festa! Vai ser incrível comemorar esse momento com vocês!";
+      }
       form.classList.add("hidden");
       confirmationCard.classList.remove("hidden");
       scheduleConfirmationClose();

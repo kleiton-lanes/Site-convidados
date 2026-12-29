@@ -9,7 +9,7 @@
 
     <!-- O Tailwind fornece as classes utilitárias usadas no HTML. -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="script.js?v=3"></script>
+    <script src="script.js?v=4"></script>
 
     <!-- Fontes usadas no texto geral, nos títulos e no nome do curso. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -209,7 +209,7 @@
           </div>
 
           <!-- Atalho para o formulário de confirmação de presença. -->
-          <div class="mt-8 flex justify-center">
+          <div class="mt-8 flex flex-col items-center gap-3">
             <button
               type="button"
               id="open-rsvp-btn"
@@ -223,6 +223,13 @@
               <span class="block text-xs text-sky-300/90 mt-0.5">
                 Clique aqui para confirmar
               </span>
+            </button>
+            <button
+              type="button"
+              id="open-absence-btn"
+              class="w-full sm:w-auto min-w-[290px] rounded-2xl border border-slate-600 bg-obsidian/60 px-8 py-3 text-center text-sm font-medium text-zinc-300 hover:bg-obsidian hover:text-white transition focus:outline-none focus:ring-2 focus:ring-sky-400"
+            >
+              Não poderei comparecer
             </button>
           </div>
         </div>
@@ -257,7 +264,7 @@
               >
                 Confirmar Presença
               </h2>
-              <p class="text-sm text-zinc-300">
+              <p id="rsvp-instructions" class="text-sm text-zinc-300">
                 Informe seu nome completo e, se desejar, adicione os acompanhantes
                 que irão com você.
               </p>
@@ -335,7 +342,7 @@
             class="flex items-center justify-between px-4 py-3 rounded-2xl bg-obsidian/90 border border-blue-400/20"
           >
             <span class="text-sm text-zinc-300"
-              >Total de pessoas confirmadas neste envio:</span
+              >Total de pessoas nesta resposta:</span
             >
             <span id="total-count" class="text-base font-bold text-sky-300"
               >1 pessoa</span
@@ -369,7 +376,10 @@
           >
             ✓
           </div>
-          <h3 class="font-serif text-2xl text-white font-bold">
+          <h3
+            id="confirmation-heading"
+            class="font-serif text-2xl text-white font-bold"
+          >
             Oba! Sua presença está confirmada! 🎉
           </h3>
           <p
