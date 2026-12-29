@@ -130,10 +130,12 @@
                   <!-- Troque o src pela foto oficial; onerror mantém uma imagem reserva. -->
                   <img
                     id="graduate-photo"
-                    src="image/perfil.jpeg"
+                    src="image/Perfil.webp"
                     alt="Foto de Kleiton Oliveira Lanes"
                     class="w-full h-full object-cover object-top"
-                    onerror="this.onerror=null;this.src='image/perfil.jpeg';"
+                    fetchpriority="high"
+                    decoding="async"
+                    onerror="this.onerror=null;this.src='image/Perfil.jpeg';"
                   />
                 </div>
               </div>
