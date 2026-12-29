@@ -9,9 +9,12 @@ const RESPONSE_HEADERS = [
  * Recebe o RSVP enviado pelo site e acrescenta os dados à primeira aba da planilha.
  * Para usar: cole este arquivo no projeto Apps Script vinculado à planilha e publique
  * o projeto como um Web App. Antes, configure a propriedade de script SPREADSHEET_ID
- * em Configurações do projeto > Propriedades do script.
+ * em Configurações do projeto > Propriedades do script. Ao atualizar o código,
+ * publique uma nova versão do Web App.
  */
 function doPost(e) {
+  let requestId = "";
+
   try {
     if (!e || !e.postData || !e.postData.contents) {
       throw new Error("A requisição não contém dados.");
@@ -22,6 +25,7 @@ function doPost(e) {
         ? e.parameter.payload
         : e.postData.contents;
     const payload = JSON.parse(requestBody);
+    requestId = String(payload.requestId || "");
     const mainName = String(payload.nomePrincipal || "").trim();
 
     if (!mainName) {
@@ -60,7 +64,7 @@ function doPost(e) {
         return createResponsePage({
           status: "duplicate",
           duplicates: duplicateNames,
-        });
+        }, requestId);
       }
 
       sheet.appendRow([
@@ -70,13 +74,16 @@ function doPost(e) {
         companions.length + 1,
       ]);
 
-      return createResponsePage({ status: "ok" });
+      return createResponsePage({ status: "ok" }, requestId);
     } finally {
       lock.releaseLock();
     }
   } catch (error) {
     console.error(error);
-    return createResponsePage({ status: "error", message: error.message });
+    return createResponsePage(
+      { status: "error", message: error.message },
+      requestId,
+    );
   }
 }
 
@@ -124,9 +131,12 @@ function escapeSpreadsheetText(value) {
   return /^[=+\-@]/.test(value) ? `'${value}` : value;
 }
 
-function createResponsePage(data) {
-  const response = JSON.stringify(data).replace(/</g, "\\u003c");
+function createResponsePage(data, requestId) {
+  const response = JSON.stringify({ ...data, requestId }).replace(
+    /</g,
+    "\\u003c",
+  );
   return HtmlService.createHtmlOutput(
-    `<script>window.parent.postMessage(${response}, "*");</script>`,
+    `<script>window.top.postMessage(${response}, "*");</script>`,
   ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

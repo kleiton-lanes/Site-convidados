@@ -190,6 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
       responseFrame.name = `rsvp-response-${Date.now()}-${Math.random()
         .toString(36)
         .slice(2)}`;
+      const requestId = responseFrame.name;
       responseFrame.title = "Resposta da confirmação de presença";
       responseFrame.classList.add("hidden");
 
@@ -203,7 +204,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const payloadInput = document.createElement("input");
       payloadInput.type = "hidden";
       payloadInput.name = "payload";
-      payloadInput.value = JSON.stringify(payload);
+      payloadInput.value = JSON.stringify({ ...payload, requestId });
       requestForm.appendChild(payloadInput);
 
       let timeoutId;
@@ -215,7 +216,17 @@ document.addEventListener("DOMContentLoaded", () => {
       };
 
       const handleMessage = (event) => {
-        if (event.source !== responseFrame.contentWindow) {
+        const isAppsScriptOrigin =
+          event.origin === "https://script.google.com" ||
+          (event.origin.startsWith("https://") &&
+            event.origin.endsWith(".googleusercontent.com"));
+
+        if (
+          !isAppsScriptOrigin ||
+          !event.data ||
+          typeof event.data !== "object" ||
+          event.data.requestId !== requestId
+        ) {
           return;
         }
 
@@ -378,9 +389,12 @@ document.addEventListener("DOMContentLoaded", () => {
       }, 7000);
     } catch (error) {
       console.error("Falha ao enviar a confirmação:", error);
-      showFeedback(
-        "Não foi possível enviar sua confirmação agora. Tente novamente em instantes.",
-      );
+      const message =
+        error instanceof Error &&
+        error.message === "O servidor não respondeu dentro do prazo."
+          ? "Não recebemos resposta do Apps Script. Confira a conexão e se a versão atual do Web App foi publicada."
+          : "Não foi possível enviar sua confirmação agora. Tente novamente em instantes.";
+      showFeedback(message);
     } finally {
       // O botão é reativado tanto após sucesso quanto após erro.
       submitButton.disabled = false;
