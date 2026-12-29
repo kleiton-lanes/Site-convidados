@@ -24,7 +24,7 @@
   <body
     class="invite-bg text-zinc-100 min-h-screen antialiased selection:bg-blue-500/30 selection:text-sky-200"
   >
-    <main class="max-w-3xl mx-auto px-4 py-6 sm:py-10 space-y-7">
+    <main class="flex flex-col gap-7 max-w-3xl mx-auto px-4 py-6 sm:py-10">
       <!-- Convite principal: formando, curso, mensagem, data, local e chamada para RSVP. -->
       <section
         class="relative overflow-hidden rounded-3xl border border-blue-400/30 bg-graphite/90 shadow-[0_24px_70px_rgba(0,0,0,0.65)] p-5 sm:p-8 md:p-10"
@@ -210,8 +210,9 @@
 
           <!-- Atalho para o formulário de confirmação de presença. -->
           <div class="mt-8 flex justify-center">
-            <a
-              href="#confirmacao"
+            <button
+              type="button"
+              id="open-rsvp-btn"
               class="btn-azure w-full sm:w-auto min-w-[290px] rounded-2xl px-8 py-4 text-center text-white focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               <span
@@ -222,82 +223,56 @@
               <span class="block text-xs text-sky-300/90 mt-0.5">
                 Clique aqui para confirmar
               </span>
-            </a>
+            </button>
           </div>
         </div>
       </section>
 
-      <!-- Localização: link externo para o Google Maps e mapa incorporado. -->
-      <section
-        aria-labelledby="map-heading"
-        class="rounded-3xl border border-blue-400/25 bg-graphite/90 shadow-xl p-5 sm:p-7 space-y-4"
-      >
-        <div
-          class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-        >
-          <div>
-            <p
-              class="text-xs uppercase tracking-widest text-sky-400 font-semibold"
-            >
-              Como chegar
-            </p>
-            <h2
-              id="map-heading"
-              class="font-serif text-xl sm:text-2xl text-white font-bold"
-            >
-              Piquete da Família Missioneira (ABCTG)
-            </h2>
-          </div>
-
-          <a
-            href="https://www.google.com/maps/search/?api=1&query=Piquete+da+Familia+Missioneira+ABCTG"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/45 text-sky-200 text-sm font-medium transition shrink-0"
-          >
-            <span>Abrir no Google Maps</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        </div>
-
-        <div
-          class="overflow-hidden rounded-2xl border border-blue-400/20 bg-obsidian aspect-video"
-        >
-          <iframe
-            title="Mapa do Piquete da Família Missioneira (ABCTG)"
-            src="https://maps.google.com/maps?q=Piquete%20da%20Familia%20Missioneira%20ABCTG&t=&z=15&ie=UTF8&iwloc=&output=embed"
-            class="w-full h-full border-0"
-            loading="lazy"
-            referrerpolicy="no-referrer-when-downgrade"
-          ></iframe>
-        </div>
-      </section>
-
-      <!-- RSVP: coleta o nome principal e os acompanhantes antes do envio. -->
-      <section
-        id="confirmacao"
+      <!-- Modal de confirmação de presença: aberto pelo botão do convite. -->
+      <div
+        id="rsvp-modal"
+        class="fixed inset-0 z-50 hidden items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
         aria-labelledby="rsvp-heading"
-        class="rounded-3xl border border-blue-400/25 bg-graphite/90 shadow-xl p-5 sm:p-8 space-y-6"
+        aria-hidden="true"
       >
-        <div class="space-y-1.5">
-          <p
-            class="text-xs uppercase tracking-widest text-sky-400 font-semibold"
+        <div class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+        <section
+          id="confirmacao"
+          class="relative z-10 w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-3xl border border-blue-400/50 bg-graphite shadow-2xl shadow-blue-950/50 p-5 sm:p-8 space-y-6"
+        >
+          <div
+            class="flex items-start justify-between gap-4"
           >
-            Lista de convidados
-          </p>
-          <h2
-            id="rsvp-heading"
-            class="font-serif text-2xl sm:text-3xl text-white font-bold"
-          >
-            Confirmar Presença
-          </h2>
-          <p class="text-sm text-zinc-300">
-            Informe seu nome completo e, se desejar, adicione os acompanhantes
-            que irão com você.
-          </p>
-        </div>
+            <div class="space-y-1.5">
+              <p
+                class="text-xs uppercase tracking-widest text-sky-400 font-semibold"
+              >
+                Lista de convidados
+              </p>
+              <h2
+                id="rsvp-heading"
+                class="font-serif text-2xl sm:text-3xl text-white font-bold"
+              >
+                Confirmar Presença
+              </h2>
+              <p class="text-sm text-zinc-300">
+                Informe seu nome completo e, se desejar, adicione os acompanhantes
+                que irão com você.
+              </p>
+            </div>
+            <button
+              type="button"
+              id="close-rsvp-btn"
+              aria-label="Fechar lista de convidados"
+              class="shrink-0 rounded-xl border border-blue-400/35 bg-obsidian/80 px-3 py-2 text-zinc-300 hover:text-white hover:bg-obsidian transition"
+            >
+              <span aria-hidden="true">✕</span>
+            </button>
+          </div>
 
-        <form id="rsvp-form" class="space-y-5" novalidate>
+          <form id="rsvp-form" class="space-y-5" novalidate>
           <!-- O nome principal é obrigatório; o JavaScript exibe o erro se estiver vazio. -->
           <div>
             <label
@@ -382,13 +357,13 @@
           >
             Confirmar
           </button>
-        </form>
+          </form>
 
         <!-- Substitui o formulário quando o envio é concluído. -->
-        <div
-          id="confirmation-card"
-          class="hidden rounded-2xl border border-sky-400/40 bg-blue-500/10 p-6 text-center space-y-3"
-        >
+          <div
+            id="confirmation-card"
+            class="hidden rounded-2xl border border-sky-400/40 bg-blue-500/10 p-6 text-center space-y-3"
+          >
           <div
             class="mx-auto w-12 h-12 rounded-full bg-sky-400/20 border border-sky-300/40 flex items-center justify-center text-sky-200 text-xl font-bold"
           >
@@ -408,6 +383,53 @@
           >
             Confirmar outra pessoa
           </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Localização: link externo para o Google Maps e mapa incorporado. -->
+      <section
+        aria-labelledby="map-heading"
+        class="rounded-3xl border border-blue-400/25 bg-graphite/90 shadow-xl p-5 sm:p-7 space-y-4"
+      >
+        <div
+          class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
+          <div>
+            <p
+              class="text-xs uppercase tracking-widest text-sky-400 font-semibold"
+            >
+              Como chegar
+            </p>
+            <h2
+              id="map-heading"
+              class="font-serif text-xl sm:text-2xl text-white font-bold"
+            >
+              Piquete da Família Missioneira (ABCTG)
+            </h2>
+          </div>
+
+          <a
+            href="https://www.google.com/maps/search/?api=1&query=Piquete+da+Familia+Missioneira+ABCTG"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/45 text-sky-200 text-sm font-medium transition shrink-0"
+          >
+            <span>Abrir no Google Maps</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        <div
+          class="overflow-hidden rounded-2xl border border-blue-400/20 bg-obsidian aspect-video"
+        >
+          <iframe
+            title="Mapa do Piquete da Família Missioneira (ABCTG)"
+            src="https://maps.google.com/maps?q=Piquete%20da%20Familia%20Missioneira%20ABCTG&t=&z=15&ie=UTF8&iwloc=&output=embed"
+            class="w-full h-full border-0"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+          ></iframe>
         </div>
       </section>
 

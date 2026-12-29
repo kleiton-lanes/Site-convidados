@@ -26,6 +26,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6S60Hjmy8nn_LXRxc1ARXAK8SqDVe9JgPfN2mTPpsi76RXrs2vTvUOk7uGCPh5PeAww/exec";
 
   const form = document.getElementById("rsvp-form");
+  const rsvpModal = document.getElementById("rsvp-modal");
+  const openRsvpButton = document.getElementById("open-rsvp-btn");
+  const closeRsvpButton = document.getElementById("close-rsvp-btn");
   const mainNameInput = document.getElementById("main-name");
   const mainNameError = document.getElementById("main-name-error");
   const companionsContainer = document.getElementById("companions-container");
@@ -38,6 +41,38 @@ document.addEventListener("DOMContentLoaded", () => {
   const newRsvpButton = document.getElementById("new-rsvp-btn");
 
   let companionIndex = 0;
+  let confirmationTimeout = null;
+
+  function openRsvpModal() {
+    rsvpModal.classList.remove("hidden");
+    rsvpModal.classList.add("flex");
+    rsvpModal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("overflow-hidden");
+    const focusTarget = form.classList.contains("hidden")
+      ? closeRsvpButton
+      : mainNameInput;
+    focusTarget.focus();
+  }
+
+  function closeRsvpModal() {
+    rsvpModal.classList.add("hidden");
+    rsvpModal.classList.remove("flex");
+    rsvpModal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("overflow-hidden");
+    openRsvpButton.focus();
+  }
+
+  function resetRsvpForm() {
+    form.reset();
+    companionsContainer.innerHTML = "";
+    companionIndex = 0;
+    updateTotalCount();
+    hideFeedback();
+    mainNameError.classList.add("hidden");
+    mainNameInput.classList.remove("border-rose-400");
+    confirmationCard.classList.add("hidden");
+    form.classList.remove("hidden");
+  }
 
   /**
    * Atualiza o contador com o nome principal e todos os campos de acompanhante.
@@ -149,6 +184,50 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   addCompanionButton.addEventListener("click", addCompanionField);
+  openRsvpButton.addEventListener("click", openRsvpModal);
+  closeRsvpButton.addEventListener("click", closeRsvpModal);
+  rsvpModal.addEventListener("click", (event) => {
+    if (
+      event.target === rsvpModal ||
+      event.target === rsvpModal.firstElementChild
+    ) {
+      closeRsvpModal();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (rsvpModal.classList.contains("hidden")) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      closeRsvpModal();
+      return;
+    }
+
+    if (event.key === "Tab") {
+      const focusableElements = Array.from(
+        rsvpModal.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+
+      if (
+        event.shiftKey &&
+        document.activeElement === firstElement
+      ) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (
+        !event.shiftKey &&
+        document.activeElement === lastElement
+      ) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    }
+  });
 
   // Remove o aviso de campo obrigatório assim que o usuário digita o nome.
   mainNameInput.addEventListener("input", () => {
@@ -209,6 +288,11 @@ document.addEventListener("DOMContentLoaded", () => {
       );
       form.classList.add("hidden");
       confirmationCard.classList.remove("hidden");
+      confirmationTimeout = window.setTimeout(() => {
+        confirmationTimeout = null;
+        closeRsvpModal();
+        resetRsvpForm();
+      }, 7000);
     } catch (error) {
       showFeedback(
         "Não foi possível enviar sua confirmação agora. Tente novamente em instantes.",
@@ -222,13 +306,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Limpa os dados e retorna ao formulário para registrar outra confirmação.
   newRsvpButton.addEventListener("click", () => {
-    form.reset();
-    companionsContainer.innerHTML = "";
-    companionIndex = 0;
-    updateTotalCount();
-    hideFeedback();
-    confirmationCard.classList.add("hidden");
-    form.classList.remove("hidden");
+    if (confirmationTimeout !== null) {
+      window.clearTimeout(confirmationTimeout);
+      confirmationTimeout = null;
+    }
+
+    resetRsvpForm();
     mainNameInput.focus();
   });
 
