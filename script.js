@@ -44,11 +44,33 @@ document.addEventListener("DOMContentLoaded", () => {
   let companionIndex = 0;
   let confirmationTimeout = null;
 
+  function clearConfirmationTimeout() {
+    if (confirmationTimeout !== null) {
+      window.clearTimeout(confirmationTimeout);
+      confirmationTimeout = null;
+    }
+  }
+
+  function scheduleConfirmationClose() {
+    clearConfirmationTimeout();
+    confirmationTimeout = window.setTimeout(() => {
+      confirmationTimeout = null;
+      if (!rsvpModal.classList.contains("hidden")) {
+        closeRsvpModal();
+      }
+      resetRsvpForm();
+    }, 7000);
+  }
+
   function openRsvpModal() {
     rsvpModal.classList.remove("hidden");
     rsvpModal.classList.add("flex");
     rsvpModal.setAttribute("aria-hidden", "false");
     document.body.classList.add("overflow-hidden");
+    if (!confirmationCard.classList.contains("hidden")) {
+      scheduleConfirmationClose();
+    }
+
     const focusTarget = form.classList.contains("hidden")
       ? closeRsvpButton
       : mainNameInput;
@@ -64,6 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function resetRsvpForm() {
+    clearConfirmationTimeout();
     form.reset();
     companionsContainer.innerHTML = "";
     companionIndex = 0;
@@ -382,11 +405,7 @@ document.addEventListener("DOMContentLoaded", () => {
           : "Nos vemos na festa! Vai ser incrível comemorar esse momento com vocês!";
       form.classList.add("hidden");
       confirmationCard.classList.remove("hidden");
-      confirmationTimeout = window.setTimeout(() => {
-        confirmationTimeout = null;
-        closeRsvpModal();
-        resetRsvpForm();
-      }, 7000);
+      scheduleConfirmationClose();
     } catch (error) {
       console.error("Falha ao enviar a confirmação:", error);
       const message =
@@ -404,11 +423,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Limpa os dados e retorna ao formulário para registrar outra confirmação.
   newRsvpButton.addEventListener("click", () => {
-    if (confirmationTimeout !== null) {
-      window.clearTimeout(confirmationTimeout);
-      confirmationTimeout = null;
-    }
-
     resetRsvpForm();
     mainNameInput.focus();
   });
