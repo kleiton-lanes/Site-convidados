@@ -55,6 +55,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let celebrationAnimationFrame = null;
   let audioContext = null;
   let audioResumePromise = null;
+  let audioDryBus = null;
+  let audioReverbNode = null;
 
   function resizeCelebrationCanvas() {
     if (!celebrationContext) {
@@ -255,6 +257,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!audioContext) {
         audioContext = new AudioContextConstructor();
       }
+      if (!audioDryBus) {
+        setupCelebrationAudio();
+      }
       if (audioContext.state !== "running") {
         audioResumePromise = audioContext.resume().catch((error) => {
           console.warn("Não foi possível ativar o áudio de comemoração:", error);
@@ -265,7 +270,66 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function playCelebrationTone(frequency, startAt, duration, volume, type) {
+  function setupCelebrationAudio() {
+    const impulseDuration = 1.6;
+    const impulseLength = Math.floor(
+      audioContext.sampleRate * impulseDuration,
+    );
+    const impulse = audioContext.createBuffer(
+      2,
+      impulseLength,
+      audioContext.sampleRate,
+    );
+    for (
+      let channel = 0;
+      channel < impulse.numberOfChannels;
+      channel += 1
+    ) {
+      const samples = impulse.getChannelData(channel);
+      for (let index = 0; index < samples.length; index += 1) {
+        const decay = 1 - index / samples.length;
+        samples[index] = (Math.random() * 2 - 1) * decay ** 2.8;
+      }
+    }
+
+    const dryBus = audioContext.createGain();
+    const reverb = audioContext.createConvolver();
+    const reverbLevel = audioContext.createGain();
+    const master = audioContext.createGain();
+    reverb.buffer = impulse;
+    reverbLevel.gain.value = 0.24;
+    master.gain.value = 0.72;
+    dryBus.connect(master);
+    reverb.connect(reverbLevel);
+    reverbLevel.connect(master);
+    master.connect(audioContext.destination);
+    audioDryBus = dryBus;
+    audioReverbNode = reverb;
+  }
+
+  function connectCelebrationAudio(node, pan = 0) {
+    let output = node;
+    if (typeof audioContext.createStereoPanner === "function") {
+      const panner = audioContext.createStereoPanner();
+      panner.pan.setValueAtTime(pan, audioContext.currentTime);
+      node.connect(panner);
+      output = panner;
+    }
+
+    output.connect(audioDryBus || audioContext.destination);
+    if (audioReverbNode) {
+      output.connect(audioReverbNode);
+    }
+  }
+
+  function playCelebrationTone(
+    frequency,
+    startAt,
+    duration,
+    volume,
+    type,
+    pan = 0,
+  ) {
     const oscillator = audioContext.createOscillator();
     const envelope = audioContext.createGain();
     oscillator.type = type;
@@ -277,61 +341,185 @@ document.addEventListener("DOMContentLoaded", () => {
       startAt + duration,
     );
     oscillator.connect(envelope);
-    envelope.connect(audioContext.destination);
+    connectCelebrationAudio(envelope, pan);
     oscillator.start(startAt);
     oscillator.stop(startAt + duration + 0.03);
   }
 
-  function playFireworkSound(startAt) {
-    const launchTone = audioContext.createOscillator();
-    const launchEnvelope = audioContext.createGain();
-    launchTone.type = "sine";
-    launchTone.frequency.setValueAtTime(320, startAt);
-    launchTone.frequency.exponentialRampToValueAtTime(720, startAt + 0.32);
-    launchEnvelope.gain.setValueAtTime(0.0001, startAt);
-    launchEnvelope.gain.exponentialRampToValueAtTime(0.035, startAt + 0.04);
-    launchEnvelope.gain.exponentialRampToValueAtTime(
-      0.0001,
-      startAt + 0.34,
-    );
-    launchTone.connect(launchEnvelope);
-    launchEnvelope.connect(audioContext.destination);
-    launchTone.start(startAt);
-    launchTone.stop(startAt + 0.37);
+  function playBellTone(frequency, startAt, volume, pan) {
+    const partials = [
+      { ratio: 1, strength: 0.62, decay: 0.9 },
+      { ratio: 2.76, strength: 0.2, decay: 0.58 },
+      { ratio: 5.4, strength: 0.07, decay: 0.32 },
+    ];
+    partials.forEach((partial) => {
+      const oscillator = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      const endAt = startAt + partial.decay;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(
+        frequency * partial.ratio,
+        startAt,
+      );
+      envelope.gain.setValueAtTime(0.0001, startAt);
+      envelope.gain.exponentialRampToValueAtTime(
+        volume * partial.strength,
+        startAt + 0.012,
+      );
+      envelope.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      oscillator.connect(envelope);
+      connectCelebrationAudio(envelope, pan);
+      oscillator.start(startAt);
+      oscillator.stop(endAt + 0.02);
+    });
+  }
 
-    const explosionAt = startAt + 0.34;
-    const noiseDuration = 0.55;
-    const noiseBuffer = audioContext.createBuffer(
+  function createCelebrationNoise(duration, decayRate) {
+    const buffer = audioContext.createBuffer(
       1,
-      Math.ceil(audioContext.sampleRate * noiseDuration),
+      Math.ceil(audioContext.sampleRate * duration),
       audioContext.sampleRate,
     );
-    const noiseData = noiseBuffer.getChannelData(0);
-    for (let index = 0; index < noiseData.length; index += 1) {
-      noiseData[index] = (Math.random() * 2 - 1) * (1 - index / noiseData.length);
+    const samples = buffer.getChannelData(0);
+    for (let index = 0; index < samples.length; index += 1) {
+      const progress = index / samples.length;
+      samples[index] =
+        (Math.random() * 2 - 1) * Math.exp(-progress * decayRate);
     }
+    return buffer;
+  }
 
-    const noiseSource = audioContext.createBufferSource();
+  function playFireworkCrackle(startAt, pan) {
+    const duration = 0.075 + Math.random() * 0.08;
+    const source = audioContext.createBufferSource();
     const filter = audioContext.createBiquadFilter();
-    const explosionEnvelope = audioContext.createGain();
-    noiseSource.buffer = noiseBuffer;
+    const envelope = audioContext.createGain();
+    source.buffer = createCelebrationNoise(duration, 2.2);
     filter.type = "highpass";
-    filter.frequency.setValueAtTime(900, explosionAt);
-    explosionEnvelope.gain.setValueAtTime(0.0001, explosionAt);
-    explosionEnvelope.gain.exponentialRampToValueAtTime(
-      0.09,
-      explosionAt + 0.015,
+    filter.frequency.setValueAtTime(2200 + Math.random() * 3000, startAt);
+    envelope.gain.setValueAtTime(0.0001, startAt);
+    envelope.gain.exponentialRampToValueAtTime(
+      0.018 + Math.random() * 0.024,
+      startAt + 0.004,
     );
-    explosionEnvelope.gain.exponentialRampToValueAtTime(
+    envelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startAt + duration,
+    );
+    source.connect(filter);
+    filter.connect(envelope);
+    connectCelebrationAudio(envelope, pan);
+    source.start(startAt);
+    source.stop(startAt + duration);
+  }
+
+  function playFireworkSound(startAt, pan) {
+    const launchTone = audioContext.createOscillator();
+    const launchEnvelope = audioContext.createGain();
+    launchTone.type = "triangle";
+    launchTone.frequency.setValueAtTime(360, startAt);
+    launchTone.frequency.exponentialRampToValueAtTime(980, startAt + 0.34);
+    launchEnvelope.gain.setValueAtTime(0.0001, startAt);
+    launchEnvelope.gain.exponentialRampToValueAtTime(0.027, startAt + 0.06);
+    launchEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startAt + 0.38,
+    );
+    launchTone.connect(launchEnvelope);
+    connectCelebrationAudio(launchEnvelope, pan);
+    launchTone.start(startAt);
+    launchTone.stop(startAt + 0.4);
+
+    const launchNoise = audioContext.createBufferSource();
+    const launchFilter = audioContext.createBiquadFilter();
+    const launchNoiseEnvelope = audioContext.createGain();
+    launchNoise.buffer = createCelebrationNoise(0.42, 0.7);
+    launchFilter.type = "bandpass";
+    launchFilter.frequency.setValueAtTime(650, startAt);
+    launchFilter.frequency.exponentialRampToValueAtTime(
+      1900,
+      startAt + 0.38,
+    );
+    launchFilter.Q.setValueAtTime(0.8, startAt);
+    launchNoiseEnvelope.gain.setValueAtTime(0.0001, startAt);
+    launchNoiseEnvelope.gain.exponentialRampToValueAtTime(
+      0.022,
+      startAt + 0.08,
+    );
+    launchNoiseEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      startAt + 0.42,
+    );
+    launchNoise.connect(launchFilter);
+    launchFilter.connect(launchNoiseEnvelope);
+    connectCelebrationAudio(launchNoiseEnvelope, pan);
+    launchNoise.start(startAt);
+    launchNoise.stop(startAt + 0.43);
+
+    const explosionAt = startAt + 0.38;
+    const noiseDuration = 0.85;
+    const noiseSource = audioContext.createBufferSource();
+    const boomFilter = audioContext.createBiquadFilter();
+    const sparkleFilter = audioContext.createBiquadFilter();
+    const boomEnvelope = audioContext.createGain();
+    const sparkleEnvelope = audioContext.createGain();
+    noiseSource.buffer = createCelebrationNoise(noiseDuration, 1.8);
+    boomFilter.type = "lowpass";
+    boomFilter.frequency.setValueAtTime(850, explosionAt);
+    sparkleFilter.type = "highpass";
+    sparkleFilter.frequency.setValueAtTime(1700, explosionAt);
+    noiseSource.connect(boomFilter);
+    noiseSource.connect(sparkleFilter);
+    boomFilter.connect(boomEnvelope);
+    sparkleFilter.connect(sparkleEnvelope);
+    boomEnvelope.gain.setValueAtTime(0.0001, explosionAt);
+    boomEnvelope.gain.exponentialRampToValueAtTime(
+      0.075,
+      explosionAt + 0.018,
+    );
+    boomEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      explosionAt + 0.58,
+    );
+    sparkleEnvelope.gain.setValueAtTime(0.0001, explosionAt);
+    sparkleEnvelope.gain.exponentialRampToValueAtTime(
+      0.065,
+      explosionAt + 0.012,
+    );
+    sparkleEnvelope.gain.exponentialRampToValueAtTime(
       0.0001,
       explosionAt + noiseDuration,
     );
-    noiseSource.connect(filter);
-    filter.connect(explosionEnvelope);
-    explosionEnvelope.connect(audioContext.destination);
+    connectCelebrationAudio(boomEnvelope, pan);
+    connectCelebrationAudio(sparkleEnvelope, pan);
     noiseSource.start(explosionAt);
     noiseSource.stop(explosionAt + noiseDuration);
-    playCelebrationTone(105, explosionAt, 0.32, 0.055, "triangle");
+
+    const subBoom = audioContext.createOscillator();
+    const subBoomEnvelope = audioContext.createGain();
+    subBoom.type = "sine";
+    subBoom.frequency.setValueAtTime(125, explosionAt);
+    subBoom.frequency.exponentialRampToValueAtTime(48, explosionAt + 0.48);
+    subBoomEnvelope.gain.setValueAtTime(0.0001, explosionAt);
+    subBoomEnvelope.gain.exponentialRampToValueAtTime(
+      0.075,
+      explosionAt + 0.015,
+    );
+    subBoomEnvelope.gain.exponentialRampToValueAtTime(
+      0.0001,
+      explosionAt + 0.52,
+    );
+    subBoom.connect(subBoomEnvelope);
+    connectCelebrationAudio(subBoomEnvelope, pan);
+    subBoom.start(explosionAt);
+    subBoom.stop(explosionAt + 0.55);
+
+    for (let index = 0; index < 9; index += 1) {
+      playFireworkCrackle(
+        explosionAt + 0.035 + Math.random() * 0.5,
+        Math.max(-1, Math.min(1, pan + (Math.random() - 0.5) * 0.55)),
+      );
+    }
   }
 
   function playCelebrationSounds() {
@@ -349,17 +537,30 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const startAt = audioContext.currentTime + 0.05;
-        [587, 740, 880, 1175].forEach((frequency, index) => {
-          playCelebrationTone(
+        [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+          playBellTone(
             frequency,
-            startAt + index * 0.12,
-            0.42,
-            0.045,
-            "sine",
+            startAt + index * 0.14,
+            0.075,
+            index % 2 === 0 ? -0.15 : 0.15,
           );
         });
-        [0.15, 0.95, 1.75].forEach((offset) => {
-          playFireworkSound(startAt + offset);
+        [523.25, 659.25, 783.99].forEach((frequency) => {
+          playCelebrationTone(
+            frequency,
+            startAt + 0.58,
+            0.82,
+            0.018,
+            "triangle",
+            0,
+          );
+        });
+        [
+          { offset: 0.12, pan: -0.55 },
+          { offset: 1.02, pan: 0.5 },
+          { offset: 1.92, pan: 0 },
+        ].forEach(({ offset, pan }) => {
+          playFireworkSound(startAt + offset, pan);
         });
       } catch (error) {
         console.warn("Não foi possível reproduzir os sons de comemoração:", error);
@@ -748,7 +949,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showFeedback(
           duplicateNames
             ? `Estes nomes aparecem mais de uma vez nesta resposta: ${duplicateNames}. Remova as repetições e tente novamente.`
-            : "O mesmo nome aparece mais de uma vez nesta resposta. Confira os nomes e tente novamente.",
+            : "O mesmo nome aparece mais de uma vez nesta resposta. Confira os nomes e tente novamente ou fale com o KLEITON no Whatsapp.",
         );
         return;
       }
@@ -756,7 +957,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === "error") {
         console.error("Falha ao registrar a confirmação:", response.message);
         showFeedback(
-          "Não foi possível registrar sua confirmação agora. Tente novamente em instantes.",
+          "Não foi possível registrar sua confirmação agora. Tente novamente em instantes ou fale com o KLEITON no Whatsapp.",
         );
         return;
       }
