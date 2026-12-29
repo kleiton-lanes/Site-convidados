@@ -17,7 +17,11 @@ function doPost(e) {
       throw new Error("A requisição não contém dados.");
     }
 
-    const payload = JSON.parse(e.postData.contents);
+    const requestBody =
+      e.parameter && e.parameter.payload
+        ? e.parameter.payload
+        : e.postData.contents;
+    const payload = JSON.parse(requestBody);
     const mainName = String(payload.nomePrincipal || "").trim();
 
     if (!mainName) {
@@ -27,6 +31,8 @@ function doPost(e) {
     const companions = Array.isArray(payload.acompanhantes)
       ? payload.acompanhantes.map((name) => String(name).trim()).filter(Boolean)
       : [];
+    const safeMainName = escapeSpreadsheetText(mainName);
+    const safeCompanions = companions.map(escapeSpreadsheetText);
     const spreadsheetId = PropertiesService.getScriptProperties().getProperty(
       "SPREADSHEET_ID",
     );
@@ -38,27 +44,89 @@ function doPost(e) {
 
     const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
     const sheet = spreadsheet.getSheets()[0];
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
 
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(RESPONSE_HEADERS);
+    try {
+      if (sheet.getLastRow() === 0) {
+        sheet.appendRow(RESPONSE_HEADERS);
+      }
+
+      const duplicateNames = findDuplicateNames(sheet, [
+        mainName,
+        ...companions,
+      ]);
+      if (duplicateNames.length > 0) {
+        return createResponsePage({
+          status: "duplicate",
+          duplicates: duplicateNames,
+        });
+      }
+
+      sheet.appendRow([
+        new Date(),
+        safeMainName,
+        safeCompanions.join(", "),
+        companions.length + 1,
+      ]);
+
+      return createResponsePage({ status: "ok" });
+    } finally {
+      lock.releaseLock();
     }
-
-    sheet.appendRow([
-      new Date(),
-      mainName,
-      companions.join(", "),
-      companions.length + 1,
-    ]);
-
-    return createJsonResponse({ status: "ok" });
   } catch (error) {
     console.error(error);
-    return createJsonResponse({ status: "error", message: error.message });
+    return createResponsePage({ status: "error", message: error.message });
   }
 }
 
-function createJsonResponse(data) {
-  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(
-    ContentService.MimeType.JSON,
-  );
+function findDuplicateNames(sheet, candidateNames) {
+  const lastRow = sheet.getLastRow();
+  const registeredNames = new Set();
+
+  if (lastRow > 1) {
+    const rows = sheet.getRange(2, 2, lastRow - 1, 2).getDisplayValues();
+    rows.forEach(([mainName, companionList]) => {
+      [mainName, ...companionList.split(",")].forEach((name) => {
+        const normalizedName = normalizeGuestName(name);
+        if (normalizedName) {
+          registeredNames.add(normalizedName);
+        }
+      });
+    });
+  }
+
+  const seenNames = new Set();
+  const duplicateNames = [];
+  candidateNames.forEach((name) => {
+    const normalizedName = normalizeGuestName(name);
+    if (registeredNames.has(normalizedName) || seenNames.has(normalizedName)) {
+      duplicateNames.push(name);
+    } else {
+      seenNames.add(normalizedName);
+    }
+  });
+
+  return [...new Set(duplicateNames)];
+}
+
+function normalizeGuestName(name) {
+  return String(name)
+    .replace(/^'(?=[=+\-@])/, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function escapeSpreadsheetText(value) {
+  return /^[=+\-@]/.test(value) ? `'${value}` : value;
+}
+
+function createResponsePage(data) {
+  const response = JSON.stringify(data).replace(/</g, "\\u003c");
+  return HtmlService.createHtmlOutput(
+    `<script>window.parent.postMessage(${response}, "*");</script>`,
+  ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

@@ -37,6 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const feedback = document.getElementById("form-feedback");
   const submitButton = document.getElementById("submit-btn");
   const confirmationCard = document.getElementById("confirmation-card");
+  const confirmationGreeting = document.getElementById("confirmation-greeting");
   const confirmationSummary = document.getElementById("confirmation-summary");
   const newRsvpButton = document.getElementById("new-rsvp-btn");
 
@@ -183,6 +184,71 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function submitRsvp(payload) {
+    return new Promise((resolve, reject) => {
+      const responseFrame = document.createElement("iframe");
+      responseFrame.name = `rsvp-response-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      responseFrame.title = "Resposta da confirmação de presença";
+      responseFrame.classList.add("hidden");
+
+      const requestForm = document.createElement("form");
+      requestForm.method = "POST";
+      requestForm.action = APPS_SCRIPT_URL;
+      requestForm.target = responseFrame.name;
+      requestForm.acceptCharset = "UTF-8";
+      requestForm.hidden = true;
+
+      const payloadInput = document.createElement("input");
+      payloadInput.type = "hidden";
+      payloadInput.name = "payload";
+      payloadInput.value = JSON.stringify(payload);
+      requestForm.appendChild(payloadInput);
+
+      let timeoutId;
+      const cleanup = () => {
+        window.clearTimeout(timeoutId);
+        window.removeEventListener("message", handleMessage);
+        requestForm.remove();
+        responseFrame.remove();
+      };
+
+      const handleMessage = (event) => {
+        if (event.source !== responseFrame.contentWindow) {
+          return;
+        }
+
+        const response = event.data;
+        cleanup();
+        if (
+          !response ||
+          typeof response !== "object" ||
+          !["ok", "duplicate", "error"].includes(response.status)
+        ) {
+          reject(new Error("O servidor retornou uma resposta inválida."));
+          return;
+        }
+
+        resolve(response);
+      };
+
+      window.addEventListener("message", handleMessage);
+      timeoutId = window.setTimeout(() => {
+        cleanup();
+        reject(new Error("O servidor não respondeu dentro do prazo."));
+      }, 30000);
+      document.body.append(responseFrame, requestForm);
+
+      try {
+        requestForm.submit();
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    });
+  }
+
   addCompanionButton.addEventListener("click", addCompanionField);
   openRsvpButton.addEventListener("click", openRsvpModal);
   closeRsvpButton.addEventListener("click", closeRsvpModal);
@@ -273,19 +339,36 @@ document.addEventListener("DOMContentLoaded", () => {
     submitButton.textContent = "Enviando...";
 
     try {
-      // O Apps Script não libera a resposta ao navegador neste modo; o envio fica opaco.
-      await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(payload),
-      });
+      const response = await submitRsvp(payload);
+      if (response.status === "duplicate") {
+        const duplicateNames = Array.isArray(response.duplicates)
+          ? response.duplicates.join(", ")
+          : "";
+        showFeedback(
+          duplicateNames
+            ? `Já existe confirmação para: ${duplicateNames}. Confira os nomes e tente novamente.`
+            : "Uma ou mais pessoas já têm presença confirmada. Confira os nomes e tente novamente.",
+        );
+        return;
+      }
+
+      if (response.status === "error") {
+        console.error("Falha ao registrar a confirmação:", response.message);
+        showFeedback(
+          "Não foi possível registrar sua confirmação agora. Tente novamente em instantes.",
+        );
+        return;
+      }
 
       confirmationSummary.textContent = createConfirmationMessage(
         mainName,
         companions,
         totalPeople,
       );
+      confirmationGreeting.textContent =
+        totalPeople === 1
+          ? "Nos vemos na festa! Vai ser incrível comemorar esse momento com você!"
+          : "Nos vemos na festa! Vai ser incrível comemorar esse momento com vocês!";
       form.classList.add("hidden");
       confirmationCard.classList.remove("hidden");
       confirmationTimeout = window.setTimeout(() => {
@@ -294,6 +377,7 @@ document.addEventListener("DOMContentLoaded", () => {
         resetRsvpForm();
       }, 7000);
     } catch (error) {
+      console.error("Falha ao enviar a confirmação:", error);
       showFeedback(
         "Não foi possível enviar sua confirmação agora. Tente novamente em instantes.",
       );
