@@ -12,6 +12,7 @@ const CURRENT_GUEST_HEADERS = [
 ];
 const ATTENDING_STATUS = "Comparecerá";
 const ABSENT_STATUS = "Não comparecerá";
+const WEB_APP_VERSION = "rsvp-status-tabs-v1";
 
 /**
  * Mantém a primeira aba para confirmados e a segunda para ausências.
@@ -47,14 +48,7 @@ function doPost(e) {
     const companions = Array.isArray(payload.acompanhantes)
       ? payload.acompanhantes.map((name) => String(name).trim()).filter(Boolean)
       : [];
-    const names = [mainName, ...companions];
-    const duplicateNames = findDuplicateNames(names);
-    if (duplicateNames.length > 0) {
-      return createResponsePage(
-        { status: "duplicate", duplicates: duplicateNames },
-        requestId,
-      );
-    }
+    const names = getUniqueGuestNames([mainName, ...companions]);
 
     const spreadsheetId = PropertiesService.getScriptProperties().getProperty(
       "SPREADSHEET_ID",
@@ -100,19 +94,16 @@ function doPost(e) {
   }
 }
 
-function findDuplicateNames(candidateNames) {
+function getUniqueGuestNames(candidateNames) {
   const seenNames = new Set();
-  const duplicateNames = [];
-  candidateNames.forEach((name) => {
+  return candidateNames.filter((name) => {
     const normalizedName = normalizeGuestName(name);
-    if (seenNames.has(normalizedName)) {
-      duplicateNames.push(name);
-    } else {
-      seenNames.add(normalizedName);
+    if (!normalizedName || seenNames.has(normalizedName)) {
+      return false;
     }
+    seenNames.add(normalizedName);
+    return true;
   });
-
-  return [...new Set(duplicateNames)];
 }
 
 function getStatusSheets(spreadsheet) {
@@ -327,10 +318,11 @@ function escapeSpreadsheetText(value) {
 }
 
 function createResponsePage(data, requestId) {
-  const response = JSON.stringify({ ...data, requestId }).replace(
-    /</g,
-    "\\u003c",
-  );
+  const response = JSON.stringify({
+    ...data,
+    requestId,
+    appVersion: WEB_APP_VERSION,
+  }).replace(/</g, "\\u003c");
   return HtmlService.createHtmlOutput(
     `<script>window.top.postMessage(${response}, "*");</script>`,
   ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

@@ -24,6 +24,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Cole aqui a URL do Web App publicado no Google Apps Script.
   // Use a URL do Web App publicado, não o link de compartilhamento da planilha.
   const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw6S60Hjmy8nn_LXRxc1ARXAK8SqDVe9JgPfN2mTPpsi76RXrs2vTvUOk7uGCPh5PeAww/exec";
+  const EXPECTED_WEB_APP_VERSION = "rsvp-status-tabs-v1";
 
   const form = document.getElementById("rsvp-form");
   const rsvpModal = document.getElementById("rsvp-modal");
@@ -293,6 +294,10 @@ document.addEventListener("DOMContentLoaded", () => {
           reject(new Error("O servidor retornou uma resposta inválida."));
           return;
         }
+        if (response.appVersion !== EXPECTED_WEB_APP_VERSION) {
+          reject(new Error("WEB_APP_VERSION_MISMATCH"));
+          return;
+        }
 
         resolve(response);
       };
@@ -454,6 +459,9 @@ document.addEventListener("DOMContentLoaded", () => {
         error instanceof Error &&
         error.message === "O servidor não respondeu dentro do prazo."
           ? "Não recebemos resposta do Apps Script. Confira a conexão e se a versão atual do Web App foi publicada."
+          : error instanceof Error &&
+              error.message === "WEB_APP_VERSION_MISMATCH"
+            ? "O Web App conectado está desatualizado. Publique a versão mais recente do Apps Script e confirme se a URL em script.js aponta para essa implantação."
           : "Não foi possível enviar sua confirmação agora. Tente novamente em instantes.";
       showFeedback(message);
     } finally {
